@@ -4,7 +4,7 @@
 删除播放/直播/字幕/弹幕/互动视频，新增「取流 → 下载 → ffmpeg 本地合并 → 落盘/写索引」下载链路。
 
 - appid：`8001795325325326`
-- 版本：`1.0.2`（生产包 `8001795325325326.1_0_2.amr`，大小与 SHA256 见文末「本轮产物」；`aiot-cli -q -p` 生成的 `.js.bin` 字节码包）
+- 版本：`1.0.8`（生产包 `8001795325325326.1_0_8.amr`，大小与 SHA256 见文末「本轮产物」；`aiot-cli -q -p` 生成的 `.js.bin` 字节码包）
 - 目标设备：有道词典笔 Falcon 运行时（960×266 触摸屏，Buildroot 镜像）；仅在 1 台实机验证，未做多机型覆盖
 - 布局单位：全部 vw/vh（按 PStore 设计规范，无 px 正文尺寸）
 
@@ -314,6 +314,90 @@ kill -9 $(pidof miniapp)
 
 产物：`8001795325325326.1_0_4.amr`，110015 B，SHA256 `21A14B2B209B6BEDF6048552DF5D1B6DBA3C8CD0FEAAF04C50344222C4428E6C`。
 
+## 1.0.6 变更（2026-12-05，用户报「带登录态时推荐列表空、要重新登录才恢复」）
+
+**复现与取证**（笔上 `curl` 直打 `api.bilibili.com`）：
+- 同一时刻连打多次，偶尔返回的是 **HTTP 200 的验证码 HTML**（`<title>验证码_哔哩哔哩</title>` + `window._riskdata_.v_voucher`），而不是 JSON；旧代码只在 `tryParseJson` 失败时报「响应不是 JSON」，页面上就只剩空白。
+- 匿名模式（开关「不带登录态」= 开）当年发的是**空 Cookie**，B 站风控把"没有 buvid3"的请求当机器人，直接给验证码页 —— 这就是「部分情况下不返回推荐视频」。
+- 会话被风控判死后 `nav` 回 `-101 账号未登录`，于是表现为「必须重新登录才恢复」。
+
+**修法**：
+1. `client.js` 识别风控页：响应体前 600 字节命中 `<html` / `<!doctype` / `risk-captcha` / `v_voucher` 时归一为 `stage:'risk'`（不再当成 JSON 解析失败）。
+2. 匿名请求改为**带 buvid3（有则带 buvid4）设备指纹、不带 SESSDATA**，不再发空 Cookie。
+3. 首页推荐加**降级链**：按设置的首选身份 → 换另一种身份（匿名↔登录）→ 热门兜底 → 上次缓存。每一步都写日志（`BD feed rcmd-anon ok=true n=20` / `BD feed fallback: …`）。
+4. 缓存 `/userdisk/bili_downloader/feed_cache.json`（7 天有效，40 条）：全部失败时显示上次内容并提示「没取到新内容，先显示上次的」，不再白屏。
+5. 失败文案分流：风控 →「B站要求人机校验（风控），稍后点刷新重试」；`-101` →「登录已过期，请到设置里重新扫码登录」；网络 →「网络不可用，请检查 Wi-Fi 后点刷新」。
+
+**真机验证**：注入失败传输（`S107` 冒烟）后，匿名首选失败 → 自动切登录态取到 20 条；反向（登录态首选失败 → 切匿名）同样取到 20 条；正常路径 `BD feed rcmd-login ok=true n=20 code=0`，`feed_cache.json` 已落盘 8469 B。
+
+产物：`8001795325325326.1_0_6.amr`，114978 B，SHA256 `06D62E39901EDC60336BFD4B017F9F3A13B13C79D39393E5D1B960B0C369AED0`。
+
+## 1.0.5 变更（2026-12-05，用户报「音视频合成失败」）
+
+**根因**：音频流 URL 被 CDN 302 重定向，而下载命令没有 `-L`，于是把 openresty 的 302 页面（142 字节 HTML）当成音频存了下来，ffmpeg 报 `Invalid data found when processing input`。视频轨那次没被重定向所以正常 —— 这就是「同一网络状况下有的视频行、有的不行」。另外中间文件 `.dl_*` 只在成功路径清理，失败就永久留在目标目录（用户看到的「奇怪的文件」，其中 `.dl_v.m4s` 有 8.7MB）。
+
+**修法**：
+1. `curl` 加 `-L --max-redirs 5 --retry 2 --retry-delay 1`：跟随重定向（真机验证：`b23.tv` 短链无 `-L` 得到 302 HTML，加 `-L` 后 200 拿到正文）。
+2. 下载后**校验**：体积下限（视频 64KB、音频 8KB）+ 前 200 字节不能是 HTML/XML 错误页；不合格就换 `backupUrl`、换其它音频档重试（`parseDashResponse` 现在额外返回 `videoUrls[]` / `audioUrls[]` 候选队列，9 个音频候选可用）。
+3. 中间文件全部改写到 `/userdisk/bili_downloader/.work/<bvid>_<page>_<ts>/`，`finally` 里无条件删除；成品目录里的历史 `.dl_*` 每次下载前也顺带清掉。
+4. 合并后用 `ffprobe` 复核时长，避免"文件有了但播不了"。
+5. **新增运行日志**：`src/services/log.js` → `/userdisk/bili_downloader/log.txt`（超 400KB 轮转为 `log.1.txt`），记录每步：`[DL] playurl qn=… vhost=… ahost=…`、`[CURL] v try#1 host=…`、`[CURL] v ok 16819513B`、`[FF] merge ok size=… dur=…`、`[IDX] …`，收尾一行 `[DL] result=ok bvid=… size=… sec=…`。
+6. **设置页新增「诊断」卡片**：`运行日志 - 查看`（全屏浮层，可刷新/清空，显示最后 80 行）、`清中间文件`（一次性清掉所有历史 `.dl_*` 与 `.work`）。
+
+**真机验证（BV1yqWg6cE3S，即用户报的那条）**：
+- 修复前：`.dl_a.m4s` = 142 B 的 302 页面，`ff_rc=1`。
+- 修复后 `target=app`：`18:54:24 start → 18:54:33 downloaded v=16819513 a=1216228 ms=8353 → [FF] merge ok size=18121835 dur=146.868000 → result=ok sec=10`；`ffprobe` 识别 h264 1920×1076 + aac，目录里只剩 `.mp4` 与 `.jpg`。
+- 修复后 `target=loli`：写入 `/userdisk/Favorite/bili/BV1yqWg6cE3S/`，LoliMedia 索引 `page=0` 正确追加。
+- 设备上历史遗留的 313 个 `.dl_*` 文件已清理（`busybox find` 不支持 `-delete`，代码里用 `-exec rm -f {} \;`）。
+
+产物：`8001795325325326.1_0_5.amr`，113814 B，SHA256 `FBE14A82FF0299C40E5B9C6846B3E43140AE5D143259175A28F222F7F7CA8905`。
+
+## 1.0.7 变更（2026-12-05，用户在一次更新里提了五条）
+
+1. **设置页重写**：两列挤成一团 → 改成单列全宽卡片、可纵向滚动；标题/行高改用 vw 基准（`1vw=9.6px`），
+   不再出现「标题压住第一行」「右列被屏幕裁掉」。六张卡：下载 / 推荐 / 界面帧率 / LoliMedia / 账号 / 诊断。
+2. **推荐与热搜各自独立**：两块面板绝对定位叠放（`hwOn`/`hwOff`，隐藏面板用 `top:200vh` 移出屏幕而不销毁），
+   各自保留滚动位置与分页；切 tab 不重载已有列表（`BD tab -> hot rcmd=20 hot=12`，`TABS back rcmd n=20`）。
+3. **搜索 → 作者 → 返回回搜索页**：`closeAuthor` 优先用 `authorFrom`（进入作者页时记录的来源），
+   再退回 `srcMode`；日志 `BD author back to search` / `AUTHORBACK mode=search searchN=20`。
+4. **评论**：`/x/v2/reply` 支持分页（`fetchReplies(aid, pn, ps)`，每页 20），底部「加载更多评论」；
+   解析 `content.pictures` 显示缩略图（`.cmtPic` 11vw，截图 `shots/_cmtpics.png`），点缩略图开全屏放大层
+   （`.zoomImg` 84vw×72vh，黑底，点任意处关闭）。
+5. **动画 + 60fps**：新增 `src/services/anim.js`（`tween(ms, ease, step, done)` 用 `setTimeout(16)` 驱动，
+   `easeOutCubic/Quart/Back` 等），详情、评论、日志浮层做淡入 + `translateY` 入场，toast 用 `easeOutBack` 弹入；
+   设置里加「界面帧率 30/60」：60 帧靠**单文件 bind mount** 覆盖 `/etc/miniapp/resources/cfg.json`
+   （`fps_max:60` 且 `dbuffer:false`，`dbuffer:true` 实测花屏），挂载后自重启宿主生效。
+   - 关键坑：`shell.js` 的 `readText` 返回 **Promise**，早期按字符串用导致 `is60()` 恒 false、
+     点 60 帧没反应；1.0.7 已全改 async/await，并加 `fpsDiag()` 把「本进程看到的挂载/cfg」写进日志。
+   - 关键坑 2：`readText` 读的是固定临时文件，**execShell 刚写完时再读可能拿到上一次的旧内容**
+     （表现为 `is60()` 时真时假、界面帧率 chip 高亮错乱）。1.0.7 改成每次用唯一的 `/tmp/_bd_fps_<n>.txt`
+     并先 `rm -f`。
+   - 关键坑 3：`applyFps` 改成 async 后忘了 `await`，`this.fps60 = is60()` 把 **Promise** 赋进了状态
+     （`[object Promise]` 恒真）⇒ chip 永远高亮 60 帧。日志里 `BD settings open fps60=[object Promise]` 就是这个。
+   - **自重启循环事故（2026-12-05 20:35）**：为验证 60 帧，我装了一个带「启动即调 `setFps60(true)`」冒烟的
+     build；因为当时 `is60()` 恒 false（上面的 Promise bug），每次启动都会「挂载 + 重启宿主」，
+     形成无限重启、连 ADB 都打不开。修法两层：`setFps60` 以 `await is60()` 的真实状态做守卫
+     （已是目标帧率就 `no-op`，日志 `BD fps same 60 (no-op)`），并且**不要**给会自重启的路径加"启动即触发"的冒烟。
+
+产物：`8001795325325326.1_0_7.amr`，119685 B，SHA256 `BF72D683BCF88D88C40289434870627512668DDA1589241868F69549CA2DD376`。
+
+## 1.0.8 变更（2026-12-05，用户反馈 60fps 抽动 + 要求拆出去）
+
+1. **移除应用内的「全局 60 帧」开关**：不再 bind-mount `cfg.json`、不再改完自重启本应用。
+   原因是这条路径会「开启 60 帧 → 重启 → 回到本应用」，用户报告重启后卡在 bili 下载器，而且
+   整机 60 帧会让别的应用（含 LoliMedia）也一起变成 60 帧、出现局部抽动。
+2. **全局 60 帧拆成独立小程序**「全局 60 帧」（appid `8001795325325329`，工程 `D:\pen_programs\fps-app`）：
+   一键把 `fps_max:60` 写进 `/userdisk/cfg60.json` 并单文件 bind-mount 覆盖只读系统盘上的
+   `/etc/miniapp/resources/cfg.json`，另有「恢复 30」「重启宿主」两个按钮。本应用设置页只留一行说明。
+3. **动画仍在 60Hz 驱动**：`setTimeout` 在 30 帧配置下实测 16–17ms 一跳（`TIMER steps=16 avg=17`），
+   即 JS 侧不受框架 30fps 限制；受限制的是框架的提交节奏，而 `fps_max` 只在 `greenui::Choreographer`
+   构造时读一次，所以整机 60 帧必须重启宿主才能生效，应用内无法热切换。
+4. 参考 PenChat（`8001792332371649`）的 native 库 `libjsapi_penchat_rescue_*.so` 反查过：里面是
+   `cfg.json` / `fps_max` / `dbuffer` / DRM 与背光状态自检，**没有** `setConfig` / `Choreographer` /
+   `RefreshRate` 之类可运行时改帧率的导出符号 ⇒ 不存在「不重启就全局 60fps」的隐藏 JSAPI。
+
+产物：`8001795325325326.1_0_8.amr`，117696 B，SHA256 `3170F54B10BBBB73BE8C35C6FF981E3FFBB4570619EF6973933DC9A3E90535A9`。
+
 ## 已知限制与坑
 
 - **这台笔的 `1vh = 2.66px`（屏幕只有 266px 高）**：任何控件高度都必须按“实际像素 ÷ 2.66”折算。
@@ -330,6 +414,8 @@ kill -9 $(pidof miniapp)
 - **`<text>` 内容不能换行**、`flex:1` 简写无效、样式用单类选择器；否则渲染空白或构建告警。
 - 写源文件**不要用 PowerShell 的 `Get-Content`/`Set-Content`**（按 GBK 解码会把中文写坏），用编辑器/Node。
 - LoliMedia 加载时按 `videoFile` 是否存在回收索引并重写整份文件：务必先落视频文件、再写索引。
+- **下载必须带 `-L`**：CDN 会 302 到另一台机器，不跟随就会把 302 的 HTML 当音视频存下来（1.0.5 已修）。
+- **busybox 的 `find` 没有 `-delete`**，清文件要 `-exec rm -f {} \;`。
 
 ## 当前界面（用户已逐项验收）
 
@@ -341,7 +427,8 @@ kill -9 $(pidof miniapp)
 | 顶栏 | 17vh；bilibili 白色词标（官方图，比例 2.134:1）+「下载」+ 推荐/热搜（选中粉字 + 粉色下划线）+ 刷新 + 头像 |
 | 卡片 | 26vw；封面 26vw×14.63vw；标题 1.6vw、UP 1.4vw；横向滚动（scroll-direction="horizontal"）；行尾「+ 刷新更多」 |
 | 详情 | 左 42vw 封面（55% 不透明）+ 居中两个胶囊按钮（下载到 LoliMedia / 下载到应用文件夹，完成后换成 打开 LoliMedia / 查看下载位置）+ 进度条；下载到 LoliMedia 完成后额外出现「重启 LoliMedia 刷新列表」按钮与原因小字；右 58vw：头像行（圆形头像可进作者页、评论按钮、返回）→ 标题 → 单滚动页（简介 / 分P / 相关推荐） |
-| 评论 | 右侧浮层（left:44vw 起），独立滚动 |
+| 评论 | 右侧浮层（left:46vw 起），独立滚动；每条含带图缩略图（11vw）+ 底部「加载更多评论」；图点开是全屏放大层 |
+| 设置 | 单列全宽卡片、可滚动：下载（清晰度/保存到）· 推荐（推荐源/按账号推荐）· 界面帧率（30/60）· LoliMedia（重启刷新）· 账号（扫码/退出/刷新 + 版本号）· 诊断（查看运行日志/清中间文件） |
 | 搜索 | 大搜索框（系统输入法）+ 搜索/清空按钮 + 视频/作者/图文三个 chip；未搜索时显示搜索历史（可点） |
 | 我的 | 投稿 / 收藏 / 下载 三个 tab；收藏夹横滑条；离线时顶栏显示「离线缓存」 |
 

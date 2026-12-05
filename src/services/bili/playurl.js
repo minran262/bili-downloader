@@ -170,8 +170,8 @@ function scoreStreamUrl(u) {
   return 1;
 }
 
-// 从 [baseUrl, ...backupUrl] 挑最优；全被淘汰时回退任何有效 https 候选（保底可播）
-function pickStreamUrl(entry) {
+// 从 [baseUrl, ...backupUrl] 排序出全部有效候选（快域优先）；下载失败时可依次重试
+function urlCandidates(entry) {
   const cands = [entry.baseUrl || entry.base_url || ''];
   const bu = entry.backupUrl || entry.backup_url || [];
   if (Array.isArray(bu)) bu.forEach((u) => cands.push(u));
@@ -180,8 +180,18 @@ function pickStreamUrl(entry) {
     .map((u) => ({ u: u, s: scoreStreamUrl(u) }))
     .sort((a, b) => a.s - b.s);
   const good = ranked.filter((x) => x.s >= 0);
-  if (good.length) return good[0].u;
-  return ranked.length ? ranked[0].u : '';
+  const list = (good.length ? good : ranked).map((x) => x.u);
+  // 去重（baseUrl 与 backupUrl 常重复）
+  const out = [];
+  list.forEach((u) => {
+    if (out.indexOf(u) < 0) out.push(u);
+  });
+  return out;
+}
+
+function pickStreamUrl(entry) {
+  const list = urlCandidates(entry);
+  return list.length ? list[0] : '';
 }
 
 // DASH(fnval=16) 响应 → {ok, videoUrl, audioUrl, qn, durationMs, bandwidth, codecs, audioBandwidth}
@@ -236,14 +246,24 @@ export function parseDashResponse(res, wantQn, requireAvc) {
     return { ok: false, stage: 'codec', message: 'qn' + qn + ' 无 avc1 流', avail: avail };
   }
   const pick = (avc.length ? avc : pool).slice().sort(byPxDesc)[0];
-  const videoUrl = pickStreamUrl(pick);
+  const videoUrls = urlCandidates(pick);
+  const videoUrl = videoUrls.length ? videoUrls[0] : '';
   if (!videoUrl) return { ok: false, stage: 'parse', hasDurl: false, message: 'dash.video 无可用 URL', avail: avail };
   const auds = (dash.audio || []).slice().sort(byBw);
-  const audioUrl = auds.length ? pickStreamUrl(auds[0]) : '';
+  const audioUrls = [];
+  // 先按最低码率那条的镜像，再补其它音频档（某条镜像被 CDN 302/403 时可换档重试）
+  auds.forEach((a) => {
+    urlCandidates(a).forEach((u) => {
+      if (audioUrls.indexOf(u) < 0) audioUrls.push(u);
+    });
+  });
+  const audioUrl = audioUrls.length ? audioUrls[0] : '';
   return {
     ok: true,
     videoUrl: videoUrl,
     audioUrl: audioUrl,
+    videoUrls: videoUrls,
+    audioUrls: audioUrls,
     qn: Number(pick.id) || qn,
     width: Number(pick.width) || 0,
     height: Number(pick.height) || 0,

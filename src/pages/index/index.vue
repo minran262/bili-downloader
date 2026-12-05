@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="app">
     <div v-if="mode !== 'detail'" class="nav">
       <div class="navBtn" :class="mode === 'browse' ? 'navBtnOn' : 'navBtnOff'" @click="goBrowse">
@@ -85,9 +85,9 @@
         </div>
 
         <div class="rows" :class="mode === 'settings' ? 'rowsOff' : ''">
-          <!-- 首页/推荐/热搜 -->
-          <div class="hwrap hwAbs" :class="mode === 'browse' ? 'hwOn' : 'hwOff'">
-            <scroller :key="'row' + browseKey" class="hrow" scroll-direction="horizontal" show-scrollbar="false">
+          <!-- 首页：推荐（独立面板，保留自己的滚动位置） -->
+          <div class="hwrap hwAbs" :class="(mode === 'browse' && tab === 'rcmd') ? 'hwOn' : 'hwOff'">
+            <scroller class="hrow" scroll-direction="horizontal" show-scrollbar="false">
               <div class="hinner">
                 <div v-for="it in list" :key="it.key" class="vcard" @click="openItem(it)">
                   <image class="vcover" :src="it.cover" :width="N.cw" :height="N.ch"></image>
@@ -98,7 +98,25 @@
                   <div class="moreCircle"><text class="morePlus">+</text></div>
                   <text class="moreTxt">{{ moreBusy ? '加载中' : '刷新更多' }}</text>
                 </div>
-                <text v-if="list.length === 0" class="emptyTxt">{{ emptyText }}</text>
+                <text v-if="list.length === 0" class="emptyTxt">{{ feedEmptyText }}</text>
+              </div>
+            </scroller>
+          </div>
+
+          <!-- 首页：热搜（独立面板） -->
+          <div class="hwrap hwAbs" :class="(mode === 'browse' && tab === 'hot') ? 'hwOn' : 'hwOff'">
+            <scroller class="hrow" scroll-direction="horizontal" show-scrollbar="false">
+              <div class="hinner">
+                <div v-for="it in hotList" :key="it.key" class="vcard" @click="openItem(it)">
+                  <image class="vcover" :src="it.cover" :width="N.cw" :height="N.ch"></image>
+                  <text class="vtitle">{{ it.title }}</text>
+                  <text class="vmeta">{{ it.meta }}</text>
+                </div>
+                <div v-if="hotList.length > 0" class="morecard" @click="hotMore">
+                  <div class="moreCircle"><text class="morePlus">+</text></div>
+                  <text class="moreTxt">{{ hotBusy ? '加载中' : '换一批' }}</text>
+                </div>
+                <text v-if="hotList.length === 0" class="emptyTxt">{{ hotEmptyText }}</text>
               </div>
             </scroller>
           </div>
@@ -160,71 +178,42 @@
         </div>
 
         <div v-if="mode === 'settings'" class="swrap">
-        <div class="scols">
-          <div class="scol scolL">
-            <text class="ssec">下载</text>
-            <div class="scard">
-              <div class="srow2">
-                <text class="slabel2">清晰度</text>
-                <div class="grow"></div>
-                <div class="chip2" :class="qn === 80 ? 'chip2On' : ''" @click="setQn(80)"><text class="chip2Txt" :class="qn === 80 ? 'chip2TxtOn' : ''">1080P</text></div>
-                <div class="chip2" :class="qn === 64 ? 'chip2On' : ''" @click="setQn(64)"><text class="chip2Txt" :class="qn === 64 ? 'chip2TxtOn' : ''">720P</text></div>
-                <div class="chip2" :class="qn === 32 ? 'chip2On' : ''" @click="setQn(32)"><text class="chip2Txt" :class="qn === 32 ? 'chip2TxtOn' : ''">480P</text></div>
-              </div>
-              <div class="srow2">
-                <text class="slabel2">位置</text>
-                <div class="grow"></div>
-                <text class="sval">LoliMedia 或应用文件夹</text>
-              </div>
+          <scroller class="sscroll" show-scrollbar="false">
+            <div class="scolFull">
+<div class="scard">
+<text class="scardT">下载</text>
+<div class="srow"><text class="slabel">清晰度</text><div class="schips"><div class="chip2" :class="qn === 80 ? 'chip2On' : ''" @click="setQn(80)"><text class="chip2Txt" :class="qn === 80 ? 'chip2TxtOn' : ''">1080P</text></div><div class="chip2" :class="qn === 64 ? 'chip2On' : ''" @click="setQn(64)"><text class="chip2Txt" :class="qn === 64 ? 'chip2TxtOn' : ''">720P</text></div><div class="chip2" :class="qn === 32 ? 'chip2On' : ''" @click="setQn(32)"><text class="chip2Txt" :class="qn === 32 ? 'chip2TxtOn' : ''">480P</text></div></div></div>
+<div class="srow"><text class="slabel">保存到</text><text class="sval">LoliMedia / 应用文件夹</text></div>
+</div>
+<div class="scard">
+<text class="scardT">推荐</text>
+<div class="srow"><text class="slabel">推荐源</text><div class="schips"><div class="chip2" :class="recSrc === 'web' ? 'chip2On' : ''" @click="setRecSrc('web')"><text class="chip2Txt" :class="recSrc === 'web' ? 'chip2TxtOn' : ''">网页版</text></div><div class="chip2" :class="recSrc === 'mobile' ? 'chip2On' : ''" @click="setRecSrc('mobile')"><text class="chip2Txt" :class="recSrc === 'mobile' ? 'chip2TxtOn' : ''">手机版</text></div></div></div>
+<div class="srow"><text class="slabel">按账号推荐</text><div class="schips"><div class="chip2" :class="!recAnon ? 'chip2On' : ''" @click="toggleRecAnon"><text class="chip2Txt" :class="!recAnon ? 'chip2TxtOn' : ''">{{ recAnon ? '关' : '开' }}</text></div></div></div>
+</div>
+<div class="scard">
+<text class="scardT">界面帧率</text>
+<div class="srow"><text class="slabel">全局 60 帧</text><div class="grow"></div><text class="sval2">用「全局 60 帧」小程序</text></div>
+<text class="shint">本应用动画按 60Hz 驱动；要把整机锁到 60 帧，请用独立小程序「全局 60 帧」，它不会重启本应用，也不会打断下载</text>
+</div>
+<div class="scard">
+<text class="scardT">LoliMedia</text>
+<div class="srow"><text class="slabel">列表不刷新</text><div class="schips"><div class="sbtn3" @click="doReloadLoli"><text class="sbtn3Txt">重启刷新</text></div></div></div>
+<text class="shint">共用一个后台进程，重启宿主后 5 秒自动打开</text>
+</div>
+<div class="scard">
+<text class="scardT">账号</text>
+<div class="srow"><text class="slabel">状态</text><text class="sval">{{ loggedIn ? (me.name || '已登录') : '未登录（仅可浏览 480P）' }}</text></div>
+<div class="srow"><div v-if="!loggedIn" class="sbtn3" @click="openQr"><text class="sbtn3Txt">扫码登录</text></div><div v-if="loggedIn" class="sbtn3" @click="doLogout"><text class="sbtn3Txt">退出登录</text></div><div class="sbtn3" @click="reloadLogin"><text class="sbtn3Txt">刷新状态</text></div><div class="grow"></div><text class="sval2">v1.0.8</text></div>
+</div>
+<div class="scard">
+<text class="scardT">诊断</text>
+<div class="srow"><div class="sbtn3" @click="openLog"><text class="sbtn3Txt">查看运行日志</text></div><div class="sbtn3" @click="doCleanJunk"><text class="sbtn3Txt">清中间文件</text></div><div class="grow"></div></div>
+</div>
             </div>
-
-            <text class="ssec">推荐</text>
-            <div class="scard">
-              <div class="srow2">
-                <text class="slabel2">推荐源</text>
-                <div class="grow"></div>
-                <div class="chip2" :class="recSrc === 'web' ? 'chip2On' : ''" @click="setRecSrc('web')"><text class="chip2Txt" :class="recSrc === 'web' ? 'chip2TxtOn' : ''">网页版</text></div>
-                <div class="chip2" :class="recSrc === 'mobile' ? 'chip2On' : ''" @click="setRecSrc('mobile')"><text class="chip2Txt" :class="recSrc === 'mobile' ? 'chip2TxtOn' : ''">手机版</text></div>
-              </div>
-              <div class="srow2">
-                <text class="slabel2">不带登录态</text>
-                <div class="grow"></div>
-                <div class="chip2" :class="recAnon ? 'chip2On' : ''" @click="toggleRecAnon"><text class="chip2Txt" :class="recAnon ? 'chip2TxtOn' : ''">{{ recAnon ? '开' : '关' }}</text></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="scol scolR">
-            <text class="ssec">LoliMedia</text>
-            <div class="scard">
-              <div class="srow2">
-                <text class="slabel2">列表不刷新</text>
-                <div class="grow"></div>
-                <div class="sbtn3" @click="doReloadLoli"><text class="sbtn3Txt">重启刷新</text></div>
-              </div>
-              <text class="shint">共用一个后台进程，重启后 5 秒自动打开</text>
-            </div>
-
-            <text class="ssec">账号</text>
-            <div class="scard">
-              <div class="srow2">
-                <text class="slabel2">状态</text>
-                <div class="grow"></div>
-                <text class="sval">{{ loggedIn ? (me.name || '已登录') : '未登录' }}</text>
-              </div>
-              <div class="srow2">
-                <div v-if="!loggedIn" class="sbtn3" @click="openQr"><text class="sbtn3Txt">扫码登录</text></div>
-                <div v-if="loggedIn" class="sbtn3" @click="doLogout"><text class="sbtn3Txt">退出登录</text></div>
-                <div class="sbtn3" @click="reloadLogin"><text class="sbtn3Txt">刷新</text></div>
-                <div class="grow"></div>
-                <text class="sval2">v1.0.4</text>
-              </div>
-            </div>
-          </div>
+          </scroller>
         </div>
-      </div>
 
-        <div v-if="mode === 'detail'" class="detail dabs" @click="noopTap">
+        <div v-if="mode === 'detail'" class="detail dabs" :style="{ opacity: an.detail, transform: 'translateY(' + ty.detail + 'px)' }" @click="noopTap">
           <div class="dleft">
             <image class="dcover" resize="cover" :style="{ opacity: 0.55 }" :src="detail.cover" :width="N.dcw" :height="N.dch"></image>
             <div class="dctr">
@@ -286,19 +275,25 @@
             </scroller>
           </div>
 
-          <div v-if="cmtOpen" class="cmtWrap" @click="noopTap">
+          <div v-if="cmtOpen" class="cmtWrap" :style="{ opacity: an.cmt, transform: 'translateY(' + ty.cmt + 'px)' }" @click="noopTap">
             <div class="cmtHead">
               <text class="cmtHeadTxt">评论 · {{ detail.replyText }}</text>
               <div class="grow"></div>
               <div class="dback" @click="closeCmt"><image class="dbackIco" :src="ic.back" :width="N.ico" :height="N.ico"></image></div>
             </div>
-            <scroller class="cmtBody" direction="vertical">
+            <scroller class="cmtBody" show-scrollbar="false">
               <div class="cmtBodyInner">
-                <div v-for="(c, i) in replies" :key="i" class="cmt">
+                <div v-for="(c, i) in cmtAll" :key="i" class="cmt">
                   <text class="cmtName">{{ c.name }}</text>
                   <text class="cmtTxt">{{ c.text }}</text>
+                  <div v-if="c.pics && c.pics.length" class="cmtPics">
+                    <image v-for="(p, pi) in c.pics" :key="pi" class="cmtPic" :src="p" resize="cover" @click="zoomShow(p)"></image>
+                  </div>
                 </div>
-                <text v-if="replies.length === 0" class="ddesc">暂无评论</text>
+                <div v-if="cmtAll.length" class="cmtMore" @click="loadCmtMore">
+                  <text class="cmtMoreTxt">{{ cmtMoreBusy ? '加载中…' : '加载更多评论' }}</text>
+                </div>
+                <text v-if="cmtAll.length === 0" class="ddesc">{{ cmtEmpty || '暂无评论' }}</text>
               </div>
             </scroller>
           </div>
@@ -314,7 +309,7 @@
             <text class="qrHint">手机 B 站 App → 我的 → 扫一扫</text>
           </div>
         </div>
-      <text v-if="toast" class="toast">{{ toast }}</text>
+      <text v-if="toast" class="toast" :style="{ opacity: toastAn, transform: 'translateY(' + (16 - toastAn * 16) + 'px)' }">{{ toast }}</text>
 
         <div v-if="mode === 'mine' && mtab === 'favs' && favFolders.length > 0" class="favbar">
           <scroller class="favrow" scroll-direction="horizontal" show-scrollbar="false">
@@ -326,6 +321,26 @@
           </scroller>
         </div>
       </div>
+    </div>
+    <div v-if="zoomSrc" class="zoomWrap dabs" :style="{ opacity: an.zoom }" @click="closeZoom">
+      <image class="zoomImg" :src="zoomSrc" resize="contain"></image>
+      <text class="zoomHint">点任意位置关闭</text>
+    </div>
+    <div v-if="logOpen" class="lgWrap dabs" :style="{ opacity: an.log, transform: 'translateY(' + ty.log + 'px)' }" @click="noopTap">
+      <div class="lgHead">
+        <text class="lgTitle">运行日志</text>
+        <div class="lgBtns">
+          <div class="lgBtn" @click="refreshLog"><text class="lgBtnTxt">刷新</text></div>
+          <div class="lgBtn" @click="doClearLog"><text class="lgBtnTxt">清空</text></div>
+          <div class="lgBtn" @click="closeLog"><text class="lgBtnTxt">关闭</text></div>
+        </div>
+      </div>
+      <scroller class="lgScroll" show-scrollbar="false">
+        <div class="lgBody">
+          <text v-if="!logLines.length" class="lgEmpty">还没有日志，下载一次就会有记录</text>
+          <text v-for="(l, i) in logLines" :key="i" class="lgLine">{{ l }}</text>
+        </div>
+      </scroller>
     </div>
     <div v-if="splash" class="sp" @click="noopTap">
       <image class="spWm" :src="ic.wordmark" :width="N.spWm" :height="N.spWmh"></image>
@@ -377,13 +392,15 @@ import { fetchAuthor, fetchAuthorVideos, fmtCount } from '../../services/space.j
 import { fetchMyInfo, fetchMyVideos, fetchFavFolders, fetchFavItems } from '../../services/mine.js';
 import { getCache, setCache } from '../../services/cache.js';
 import { fetchDetail, fetchRelated, fetchReplies } from '../../services/detail.js';
-import { newTask, runTask, fmtBytes, getTask, existingOutput } from '../../services/download.js';
+import { newTask, runTask, fmtBytes, getTask, existingOutput, cleanAllLegacy } from '../../services/download.js';
+import { tailLines, clearLog as clearLogFile, logLine, flush as flushLog } from '../../services/log.js';
 import { getLibrary } from '../../services/library.js';
 import { readIndex } from '../../services/loli.js';
 import { sh, readText, writeTextAtomic, mkdirp } from '../../services/shell.js';
 import { input } from '../../services/input.js';
 import { logWarn } from '../../services/storage.js';
 import { normalizeImageUrl } from '../../services/imgurl.js';
+import { tween, easeOutCubic, easeOutBack } from '../../services/anim.js';
 import icLogo from '../../assets/bili_logo.png';
 import icWordmark from '../../assets/bili_wordmark.png';
 import icVideo from '../../assets/icons/ic_video.png';
@@ -399,6 +416,7 @@ const ICO = { wordmark: icWordmark, logo: icLogo, video: icVideo, search: icSear
 const LOLI_APPID = '8001687764241349';
 const LOLI_PAGE = 'apps_bilis';
 const HIST_DIR = '/userdisk/bili_downloader';
+const FEED_CACHE_FILE = '/userdisk/bili_downloader/feed_cache.json';
 const AUTHOR_CACHE_DIR = HIST_DIR;
 const AUTHOR_CACHE_MS = 10 * 60 * 1000;
 const HIST_FILE = '/userdisk/bili_downloader/hist.json';
@@ -476,6 +494,8 @@ export default {
       dlAllTotal: 0,
       keyword: '',
       toast: '',
+      logOpen: false,
+      logLines: [],
       msg2: '',
       emptyText: '加载中…',
       ic: ICO,
@@ -489,6 +509,7 @@ export default {
         fz: Math.round(shh * 0.16),
         cw: Math.round(sw * 0.26),
         ch: Math.round((sw * 0.26 * 9) / 16),
+        cmtPic: Math.round(sw * 0.115),
         acw: Math.round(sw * 0.15),
         dcw: Math.round(sw * 0.36),
         dch: Math.round((sw * 0.36 * 9) / 16),
@@ -524,6 +545,19 @@ export default {
       detail: { title: '', cover: '', ownerName: '', ownerFace: '', ownerMid: '', desc: '', pages: [], subText: '', statText: '', replyText: '' },
       related: [],
       replies: [],
+      hotList: [],
+      hotBusy: false,
+      hotEmptyText: '',
+      feedEmptyText: '',
+      hotPage: 1,
+      cmtPage: 1,
+      cmtMoreBusy: false,
+      cmtAll: [],
+      cmtEmpty: '',
+      toastAn: 1,
+      an: { detail: 1, cmt: 1, log: 1, qr: 1, zoom: 1 },
+      ty: { detail: 0, cmt: 0, log: 0, qr: 0, zoom: 0 },
+      zoomSrc: '',
       curCid: 0,
       dl: null,
       dlId: '',
@@ -584,15 +618,7 @@ export default {
 
     this.boot();
 
-
-
-
-
-
-
-
     this.checkSplash();
-
 
 
   },
@@ -614,28 +640,61 @@ export default {
       o.meta = (o.up || '') + (o.view ? ' · ' + fmtCount(o.view) : '') + (o.pub ? ' · ' + dateText(o.pub) : '');
       return o;
     },
+    // 启动时清一次历史中间文件（.dl_*、.work），6 小时内不重复扫
+    cleanupOnce: async function () {
+      const path = '/userdisk/bili_downloader/.clean_at';
+      try {
+        const t = await readText(path, 1200);
+        const last = parseInt(String(t || '0'), 10) || 0;
+        if (Date.now() - last < 6 * 3600 * 1000) return;
+      } catch (e) {}
+      try {
+        cleanAllLegacy();
+        writeTextAtomic(path, String(Date.now()));
+      } catch (e) {}
+    },
+    openLog: async function () {
+      this.animIn('log');
+      this.logOpen = true;
+      await this.refreshLog();
+    },
+    closeLog: function () {
+      this.logOpen = false;
+    },
+    refreshLog: async function () {
+      try {
+        this.logLines = await tailLines(80);
+      } catch (e) {
+        this.logLines = ['读取日志失败：' + ((e && e.message) || e)];
+      }
+    },
+    doClearLog: async function () {
+      try {
+        clearLogFile();
+        flushLog();
+      } catch (e) {}
+      await this.refreshLog();
+      this.say('日志已清空');
+    },
+    doCleanJunk: function () {
+      try {
+        cleanAllLegacy();
+      } catch (e) {}
+      this.say('已清理中间文件');
+    },
     boot: async function () {
       if (this.booted) return;
-      this.booted = true;
-      this.loadDlSettings();
+      this.booted = true;      this.loadDlSettings();
+      this.cleanupOnce();
       await this.loadCfg();
       await this.loadHist();
       logWarn('BD hist n=' + this.hist.length + ' first=' + (this.hist[0] || ''));
-
-
-
-
 
       try {
         await ensureSession();
       } catch (e) {}
       this.applySession();
-    
-    
-      
-      
-      
-      
+
       this.loadList();
     },
     applySession: function () {
@@ -669,6 +728,8 @@ export default {
     say: function (m) {
       const self = this;
       this.toast = m;
+      this.toastAn = 0.2;
+      tween(180, easeOutBack, function (p) { self.toastAn = p; }, null);
       if (this.toastTimer) clearTimeout(this.toastTimer);
       this.toastTimer = setTimeout(function () {
         self.toast = '';
@@ -694,17 +755,79 @@ export default {
       this.mode = 'browse';
     },
     closeAuthor: function () {
-      const back = this.srcMode || this.authorFrom || 'browse';
+      const back = this.authorFrom || this.srcMode || 'browse';
       this.mode = (back === 'author') ? 'browse' : back;
       this.tapLock = Date.now() + 300;
       logWarn('BD author back to ' + this.mode);
     },
     openCmt: function () {
       this.cmtOpen = true;
-      logWarn('BD cmt open n=' + this.replies.length);
+      this.animIn('cmt');
+      logWarn('BD cmt open n=' + this.cmtAll.length);
+      if (!this.cmtAll.length) this.loadCmt(1, false);
     },
     closeCmt: function () {
-      this.cmtOpen = false;
+      const self = this;
+      this.animOut('cmt', function () { self.cmtOpen = false; });
+    },
+    loadCmt: async function (pn, append) {
+      const self = this;
+      if (this.cmtMoreBusy) return;
+      this.cmtMoreBusy = true;
+      this.cmtEmpty = append ? this.cmtEmpty : '';
+      try {
+        const r = await fetchReplies(this.detail.aid || 0, pn, 20);
+        logWarn('BD cmt page=' + pn + ' ok=' + (r && r.ok) + ' n=' + ((r && r.items) ? r.items.length : -1) + ' count=' + ((r && r.count) || 0));
+        if (r && r.ok) {
+          this.cmtPage = pn;
+          const items = r.items || [];
+          this.cmtAll = append ? this.cmtAll.concat(items) : items;
+          this.replies = this.cmtAll;
+          this.cmtEmpty = this.cmtAll.length ? '' : '暂无评论';
+          let pics = 0;
+          this.cmtAll.forEach(function (c) { pics += (c.pics ? c.pics.length : 0); });
+          logWarn('BD cmt pics=' + pics + ' total=' + this.cmtAll.length);
+          if (r.count && this.detail) this.detail.replyText = fmtCount(r.count);
+          this.say('评论 ' + this.cmtAll.length + ' 条');
+        } else {
+          this.cmtEmpty = (r && r.message) ? ('评论加载失败：' + r.message) : '评论加载失败';
+        }
+      } catch (e) {
+        logWarn('BD cmt err ' + ((e && e.message) || e));
+        this.cmtEmpty = '评论加载失败';
+      }
+      this.cmtMoreBusy = false;
+    },
+    loadCmtMore: function () {
+      this.loadCmt((this.cmtPage || 1) + 1, true);
+    },
+    zoomShow: function (src) {
+      this.zoomSrc = String(src || '');
+      if (this.zoomSrc) this.animIn('zoom');
+      logWarn('BD zoom open');
+    },
+    closeZoom: function () {
+      const self = this;
+      this.animOut('zoom', function () { self.zoomSrc = ''; });
+    },
+    animIn: function (name) {
+      const self = this;
+      if (!this.an || this.an[name] == null) return;
+      this.an[name] = 0.02;
+      this.ty[name] = 20;
+      tween(200, easeOutCubic, function (p) {
+        self.an[name] = p;
+        self.ty[name] = Math.round((1 - p) * 20);
+      }, null);
+    },
+    animOut: function (name, done) {
+      const self = this;
+      if (!this.an || this.an[name] == null) { if (done) done(); return; }
+      const from = this.an[name] || 1;
+      tween(150, easeOutCubic, function (p) {
+        self.an[name] = from * (1 - p);
+        self.ty[name] = Math.round(p * 16);
+      }, function () { if (done) done(); });
     },
     closeDetail: function () {
       this.tapLock = Date.now() + 400;
@@ -772,9 +895,11 @@ export default {
       }
     },
     setTab: function (t) {
-      if (this.tab === t && this.list.length) return;
+      if (this.tab === t) return;
       this.tab = t;
-      this.loadList();
+      logWarn('BD tab -> ' + t + ' rcmd=' + this.list.length + ' hot=' + this.hotList.length);
+      if (t === 'hot' && !this.hotList.length) this.loadHot();
+      else if (t === 'rcmd' && !this.list.length) this.loadList();
     },
     setStype: function (t) {
       this.stype = t;
@@ -787,39 +912,131 @@ export default {
       else this.fillMine();
     },
     loadList: async function () {
-      const self = this;
       const c = getClient();
       this.emptyText = '加载中…';
       this.pageIdx = 0;
       this.feedPage = 1;
-      logWarn('BD list start tab=' + this.tab);
-      try {
-        let r = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const p = this.tab === 'rcmd' ? fetchRecommended(c, 1, this.feedOpts()) : fetchPopular(c, 1);
-          r = await withTimeout(p, 12000, { ok: false, message: '网络超时，请点刷新' });
-          if (r && r.ok && r.items && r.items.length) break;
-          if (attempt === 0) logWarn('BD list retry, first=' + (r && (r.message || r.stage)));
+      this.lastFeedErr = null;
+      logWarn('BD list start tab=' + this.tab + ' anon=' + this.recAnon + ' src=' + this.recSrc);
+      // 降级链：按设置取推荐 → 换另一种身份再取 → 热门兜底 → 上次缓存
+      const plans = [
+        { tag: this.recAnon !== false ? 'rcmd-anon' : 'rcmd-login', alt: false },
+        { tag: this.recAnon !== false ? 'rcmd-login' : 'rcmd-anon', alt: true },
+        { tag: 'popular', alt: false }
+      ];
+      for (let i = 0; i < plans.length; i++) {
+        const pl = plans[i];
+        let r;
+        if (pl.tag === 'popular') {
+          r = await withTimeout(fetchPopular(c, 1), 12000, { ok: false, message: '网络超时' });
+        } else {
+          r = await withTimeout(fetchRecommended(c, 1, this.feedOpts(pl.alt)), 12000, { ok: false, message: '网络超时' });
         }
-        logWarn('BD list resp ok=' + (r && r.ok) + ' n=' + (r && r.items ? r.items.length : -1) + ' msg=' + (r && (r.message || r.stage)));
-        if (!r || !r.ok) {
-          const mm = String((r && (r.message || r.stage)) || '');
-          this.emptyText = (mm.indexOf('JSON') >= 0 || mm.indexOf('超时') >= 0 || mm.indexOf('NET_') >= 0)
-            ? '网络不可用，请检查 Wi-Fi 后点刷新'
-            : (mm || '加载失败，请点刷新');
+        r = r || { ok: false, stage: 'empty' };
+        this.logFeed(pl.tag, r);
+        if (r.ok && r.items && r.items.length) {
+          this.applyFeed(r, pl.tag);
           return;
         }
-        try {
-          this.list = (r.items || []).map(this.fmtItem);
-        } catch (me) {
-          logWarn('BD map err ' + ((me && me.message) || me));
-        }
-        this.emptyText = this.list.length ? '' : '没有内容';
-        logWarn('BD list ' + this.list.length + ' first=' + (this.list[0] ? this.list[0].title.slice(0, 12) : '-'));
-      } catch (e) {
-        this.list = [];
-        this.emptyText = '网络异常：' + ((e && e.message) || e);
+        this.lastFeedErr = r;
+        if (i === 0) logWarn('BD feed fallback: ' + (r.message || r.stage));
       }
+      const cached = await this.loadFeedCache();
+      if (cached && cached.length) {
+        this.list = cached;
+        this.emptyText = '';
+        this.say('没取到新内容，先显示上次的');
+        logWarn('BD feed cache used n=' + cached.length);
+        return;
+      }
+      this.list = [];
+      this.emptyText = this.feedErrorText(this.lastFeedErr);
+    },
+    logFeed: function (tag, r) {
+      const n = r && r.items ? r.items.length : -1;
+      const code = r && typeof r.code === 'number' ? r.code : 0;
+      logWarn('BD feed ' + tag + ' ok=' + (r && r.ok) + ' n=' + n + ' code=' + code + ' msg=' + ((r && (r.message || r.stage)) || '-'));
+      logLine('FEED', tag + ' ok=' + (r && r.ok) + ' n=' + n + (r && r.message ? ' msg=' + r.message : ''));
+    },
+    applyFeed: function (r, tag) {
+      try {
+        this.list = (r.items || []).map(this.fmtItem);
+      } catch (me) {
+        logWarn('BD map err ' + ((me && me.message) || me));
+      }
+      this.feedEmptyText = this.list.length ? '' : '没有内容';
+      this.emptyText = this.feedEmptyText;
+      logWarn('BD list ' + this.list.length + ' via=' + tag + ' first=' + (this.list[0] ? this.list[0].title.slice(0, 12) : '-'));
+      if (this.list.length) this.saveFeedCache(this.list);
+      const want = this.recAnon !== false ? 'rcmd-anon' : 'rcmd-login';
+      if (tag !== want && this.list.length) this.say(tag === 'popular' ? '推荐不可用，已切到热门' : '已换一种身份取到内容');
+    },
+    feedErrorText: function (r) {
+      const mm = String((r && (r.message || r.stage)) || '');
+      if (r && r.stage === 'risk') return 'B站要求人机校验（风控），稍后点刷新重试';
+      if (r && r.code === -101) return '登录已过期，请到设置里重新扫码登录';
+      if (mm.indexOf('JSON') >= 0 || mm.indexOf('超时') >= 0 || mm.indexOf('NET_') >= 0) return '网络不可用，请检查 Wi-Fi 后点刷新';
+      return mm || '加载失败，请点刷新';
+    },
+    loadFeedCache: async function () {
+      const t = await readText(FEED_CACHE_FILE, 6000);
+      if (!t) return null;
+      let j = null;
+      try { j = JSON.parse(t); } catch (e) { return null; }
+      const items = j && j.items;
+      if (!items || !items.length) return null;
+      const age = Date.now() - (Number(j.at) || 0);
+      if (age > 7 * 24 * 3600 * 1000) return null;
+      return items;
+    },
+    saveFeedCache: function (items) {
+      try {
+        writeTextAtomic(FEED_CACHE_FILE, JSON.stringify({ at: Date.now(), items: items.slice(0, 40) }));
+      } catch (e) {
+        logWarn('BD feed cache save err ' + ((e && e.message) || e));
+      }
+    },
+    loadHot: async function () {
+      const c = getClient();
+      this.hotEmptyText = '加载中…';
+      this.hotPage = 1;
+      logWarn('BD hot start');
+      const r0 = await withTimeout(fetchPopular(c, 1), 12000, { ok: false, message: '网络超时，请点刷新' });
+      this.logFeed('hot', r0);
+      if (r0 && r0.ok && r0.items && r0.items.length) this.hotApply(r0.items, false);
+      else this.hotEmptyText = this.feedErrorText(r0);
+    },
+    hotApply: function (items, append) {
+      const mapped = (items || []).map(this.fmtItem);
+      if (!append) {
+        this.hotList = mapped;
+        return;
+      }
+      const seen = {};
+      this.hotList.forEach(function (it) { seen[it.key] = 1; });
+      const add = [];
+      mapped.forEach(function (it) { if (!seen[it.key]) { seen[it.key] = 1; add.push(it); } });
+      this.hotList = this.hotList.concat(add);
+    },
+    hotMore: async function () {
+      if (this.hotBusy) return;
+      this.hotBusy = true;
+      const next = (this.hotPage || 1) + 1;
+      logWarn('BD hot more page=' + next);
+      try {
+        const r = await withTimeout(fetchPopular(getClient(), next), 12000, { ok: false, message: '网络超时' });
+        if (r && r.ok && r.items && r.items.length) {
+          const before = this.hotList.length;
+          this.hotApply(r.items, true);
+          this.hotPage = next;
+          this.say('已追加 ' + (this.hotList.length - before) + ' 个视频');
+        } else {
+          this.say((r && (r.message || r.stage)) || '没有更多了');
+        }
+      } catch (e) {
+        logWarn('BD hot more err ' + ((e && e.message) || e));
+      }
+      this.hotBusy = false;
     },
     loadMore: async function () {
       if (this.moreBusy) return;
@@ -827,9 +1044,9 @@ export default {
       const c = getClient();
       this.moreBusy = true;
       const next = (this.feedPage || 1) + 1;
-      logWarn('BD more page=' + next + ' tab=' + this.tab);
+      logWarn('BD more page=' + next + ' tab=rcmd');
       try {
-        const p = this.tab === 'rcmd' ? fetchRecommended(c, next, this.feedOpts()) : fetchPopular(c, next);
+        const p = fetchRecommended(c, next, this.feedOpts());
         const r = await withTimeout(p, 12000, { ok: false, message: '网络超时' });
         logWarn('BD more resp ok=' + (r && r.ok) + ' n=' + (r && r.items ? r.items.length : -1));
         if (r && r.ok && r.items && r.items.length) {
@@ -914,14 +1131,26 @@ export default {
       logWarn('BD page ' + (n + 1) + '/' + total + ' n=' + this.rowItems.length);
     },
     refreshList: function () {
-      // 2026-11-29：换 key 强制重建 scroller → 回到列表最左
-      this.browseKey = (this.browseKey || 0) + 1;
       this.say('刷新中…');
-      this.loadList();
+      logWarn('BD refresh tab=' + this.tab);
+      if (this.tab === 'hot') {
+        this.hotList = [];
+        this.loadHot();
+      } else {
+        this.list = [];
+        this.loadList();
+      }
     },
-    feedOpts: function () {
+    feedOpts: function (alt) {
+      // 2026-12-05：匿名推荐改为「带 buvid3 指纹、不带 SESSDATA」。
+      // alt=true 时取反身份（首选失败后换一种身份重试）。
+      const st = sessionState() || {};
+      let anonCookie = '';
+      if (st.buvid3) anonCookie = 'buvid3=' + st.buvid3 + (st.buvid4 ? '; buvid4=' + st.buvid4 : '');
+      const anon = alt ? !(this.recAnon !== false) : this.recAnon !== false;
       return {
-        noCookie: this.recAnon !== false,
+        noCookie: anon,
+        anonCookie: anonCookie,
         src: this.recSrc,
         ua: this.recSrc === 'mobile' ? MOBILE_UA : ''
       };
@@ -929,11 +1158,13 @@ export default {
     setRecSrc: function (v) {
       this.recSrc = v === 'mobile' ? 'mobile' : 'web';
       this.saveCfg();
+      this.list = [];
       this.loadList();
     },
     toggleRecAnon: function () {
       this.recAnon = !this.recAnon;
       this.saveCfg();
+      this.list = [];
       this.loadList();
     },
     openSearchInput: async function () {
@@ -997,6 +1228,7 @@ export default {
         logWarn('BD src mode=' + this.srcMode + ' author=' + this.srcAuthor);
       }
       this.mode = 'detail';
+      this.animIn('detail');
       this.dlId = '';
       this.dl = null;
       this.dlDone = false;
@@ -1393,6 +1625,7 @@ export default {
       logWarn('BD splash done');
     },
     openQr: async function () {
+      this.animIn('qr');
       const self = this;
       this.qrOpen = true;
       this.qrImg = '';
@@ -2728,4 +2961,63 @@ export default {
 .scolR{margin-right:0;}
 .dbtnTip{width:34vw;font-size:1.4vw;line-height:7.2vh;color:#9AA0A8;text-align:center;margin-top:1.2vh;}
 .scolR{margin-right:1.6vw;}
+
+/* 2026-12-05 运行日志浮层 */
+.lgWrap{flex-direction:column;background-color:#0B0C0E;}
+.lgHead{width:100vw;flex-direction:row;justify-content:space-between;align-items:center;height:11vh;padding-left:1.6vw;padding-right:1.2vw;border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:#22252B;}
+.lgBtns{flex-direction:row;align-items:center;flex-shrink:0;}
+.lgTitle{font-size:2vw;color:#E9ECF0;font-weight:bold;}
+.lgPath{font-size:1.4vw;color:#6E7580;margin-left:1.2vw;}
+.lgBtn{height:7vh;border-radius:3.5vh;background-color:#26282E;justify-content:center;align-items:center;padding-left:1.1vw;padding-right:1.1vw;margin-left:0.7vw;flex-shrink:0;}
+.lgBtnTxt{font-size:1.5vw;color:#E9ECF0;}
+.lgScroll{flex-grow:1;width:100vw;}
+.lgBody{width:100vw;padding-left:1.4vw;padding-right:1.4vw;padding-top:0.8vh;padding-bottom:1.6vh;}
+.lgLine{width:97vw;font-size:1.4vw;color:#B9BFC8;line-height:6.8vh;}
+.lgEmpty{font-size:1.6vw;color:#6E7580;line-height:8vh;}
+/* 2026-12-05 设置页压紧，保证「诊断」整块进屏 */
+.srow2{height:8.2vh;}
+.ssec{margin-top:0.4vh;margin-bottom:0.3vh;}
+.scard{margin-bottom:0.4vh;padding:0.5vw 1.2vw;}
+
+/* 2026-12-05 设置页重排版：卡片式 + 统一行高 + 右侧对齐 */
+.scols{flex-direction:row;width:100%;padding-top:0.4vh;padding-left:0;padding-right:0;}
+.scol{flex-grow:1;flex-shrink:0;flex-basis:auto;width:48.2vw;margin-right:0;}
+.scolL{margin-right:1vw;}
+.scolR{margin-right:1.4vw;}
+.scard{background-color:#15171A;border-radius:1.1vw;padding:0.4vw 1.2vw 0.6vw 1.2vw;margin-bottom:0.9vh;}
+.scardT{font-size:1.5vw;color:#FB7299;line-height:3.4vh;}
+.srow{flex-direction:row;align-items:center;height:7.2vh;border-top-width:1px;border-top-color:#22252A;}
+.slabel{font-size:1.7vw;color:#C9CDD4;width:34%;}
+.sval{font-size:1.7vw;color:#8A9099;}
+.schips{flex-grow:1;flex-shrink:1;flex-basis:0px;flex-direction:row;justify-content:flex-end;align-items:center;}
+.shint{font-size:1.35vw;color:#6B7078;line-height:3.2vh;}
+
+/* 2026-12-05 设置页：单列全宽卡片 + 整页可滚动 */
+.sscroll{flex-grow:1;flex-shrink:1;flex-basis:0px;width:100%;}
+.scolFull{width:100%;padding-left:1.6vw;padding-right:1.6vw;padding-top:0.6vh;}
+.scard{background-color:#15171A;border-radius:1.2vw;padding:0.6vw 1.8vw 0.6vw 1.8vw;margin-bottom:1vh;}
+.scardT{font-size:1.55vw;color:#FB7299;line-height:4vh;}
+.srow{flex-direction:row;align-items:center;height:7.6vh;border-top-width:1px;border-top-color:#22252A;}
+.slabel{font-size:1.75vw;color:#C9CDD4;width:26%;}
+.sval{font-size:1.7vw;color:#8A9099;flex-shrink:1;}
+.schips{flex-grow:1;flex-shrink:1;flex-basis:0px;flex-direction:row;justify-content:flex-end;align-items:center;}
+.shint{font-size:1.4vw;color:#6B7078;line-height:3.6vh;}
+
+/* 2026-12-05 设置页行高修正（vw 基准，避免文字被切/重叠） */
+.scardT{font-size:1.55vw;line-height:2vw;height:2vw;color:#FB7299;}
+.srow{height:2.45vw;border-top-width:1px;border-top-color:#22252A;}
+.shint{font-size:1.4vw;line-height:1.85vw;}
+.scard{padding:0.5vw 1.8vw 0.7vw 1.8vw;margin-bottom:0.8vh;}
+
+/* 2026-12-05 评论图片 + 放大浮层 */
+.cmtPics{flex-direction:row;flex-wrap:wrap;margin-top:0.8vh;}
+.cmtPic{border-radius:1vw;margin-right:1vw;margin-bottom:0.8vh;}
+.cmtMore{height:8vh;align-items:center;justify-content:center;margin-top:1vh;}
+.cmtMoreTxt{font-size:1.7vw;color:#FB7299;}
+.zoomWrap{background-color:#000;align-items:center;justify-content:center;}
+.zoomImg{width:100%;height:88%;}
+.zoomHint{position:absolute;bottom:1.2vh;font-size:1.4vw;color:#7A8088;}
+.cmtPic{width:11vw;height:11vw;border-radius:1vw;margin-right:1vw;margin-bottom:0.8vh;}
+.zoomImg{width:84vw;height:72vh;}
+.zoomWrap{background-color:#000;}
 </style>

@@ -75,22 +75,29 @@ export async function fetchRelated(bvid) {
 }
 
 // 评论（前 N 条热门）
-export async function fetchReplies(aid, ps) {
+export async function fetchReplies(aid, pn, ps) {
   const c = getClient();
-  const n = Math.max(1, Math.min(20, Number(ps) || 3));
-  const r = await c.request('/x/v2/reply', { type: 1, oid: Number(aid) || 0, ps: n, sort: 2, pn: 1 }, {});
-  if (!r.ok) return { ok: false, count: 0, items: [], message: r.message || '' };
-  const d = r.data || {};
-  const arr = d.replies || [];
+  const n = Math.max(1, Math.min(20, Number(ps) || 20));
+  const page = Math.max(1, Number(pn) || 1);
+  const r = await c.request('/x/v2/reply', { type: 1, oid: Number(aid) || 0, ps: n, sort: 2, pn: page }, {});
+  if (!r.ok) return { ok: false, count: 0, items: [], page: page, message: r.message || '' };
+  const dd = r.data || {};
+  const arr = dd.replies || [];
   const items = arr.map(function (x) {
     const m = x.member || {};
+    const content = x.content || {};
+    const pics = (content.pictures || []).map(function (p) {
+      return normalizeImageUrl(p.img_src || p.url || '');
+    }).filter(function (u) { return !!u; });
     return {
       name: String(m.uname || ''),
       face: normalizeImageUrl(m.avatar || ''),
-      text: String((x.content && x.content.message) || '').replace(/\n/g, ' '),
-      like: Number(x.like) || 0
+      text: String(content.message || '').replace(/\n+/g, ' '),
+      like: Number(x.like) || 0,
+      rpcount: Number(x.rcount) || 0,
+      pics: pics
     };
   });
-  const count = Number((d.page && d.page.count) || d.count) || items.length;
-  return { ok: true, count: count, items: items };
+  const count = Number((dd.page && dd.page.count) || dd.count) || items.length;
+  return { ok: true, count: count, items: items, page: page };
 }

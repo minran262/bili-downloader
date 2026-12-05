@@ -135,6 +135,13 @@ export function createClient(opts) {
         ms: ms
       });
     }
+    // 2026-12-05：B 站风控会直接回 HTTP 200 + 验证码 HTML（_riskdata_/risk-captcha），
+    // 之前会被当成"响应不是 JSON"，页面只显示空白，用户只能重新登录才能恢复。
+    const rawBody = typeof res.body === 'string' ? res.body : '';
+    const head = rawBody.slice(0, 600).toLowerCase();
+    if (head.indexOf('<html') >= 0 || head.indexOf('<!doctype') >= 0 || head.indexOf('risk-captcha') >= 0 || head.indexOf('v_voucher') >= 0) {
+      return fail('risk', { message: 'B站要求人机校验（返回验证码页）', ms: ms });
+    }
     const parsed = tryParseJson(res.body);
     if (!parsed || typeof parsed !== 'object') {
       return fail('parse', { message: '响应不是 JSON', ms: ms });
@@ -167,7 +174,9 @@ export function createClient(opts) {
     //   ro.noCookie —— 不带登录 Cookie（推荐流不掺账号观看历史）
     //   ro.ua       —— 覆盖 User-Agent（推荐源 网页/手机 切换）
     let hd = headers;
-    if (ro.noCookie) hd = apiHeaders('');
+    // ro.cookie：单请求覆盖 Cookie（匿名推荐带 buvid3 指纹，空 Cookie 会被判机器人）
+    if (ro.cookie != null) hd = apiHeaders(ro.cookie);
+    else if (ro.noCookie) hd = apiHeaders('');
     if (ro.ua) {
       const h2 = {};
       const srcKeys = Object.keys(hd || {});

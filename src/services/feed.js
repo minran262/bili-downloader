@@ -230,10 +230,15 @@ export async function fetchRecommended(client, pn, opts) {
     q.fresh_type = 4;
     q.fetch_row = 1;
   }
-  const res = await client.request('/x/web-interface/index/top/feed/rcmd', q, {
-    noCookie: o.noCookie !== false,
-    ua: o.ua || ''
-  });
+  const ro = { ua: o.ua || '' };
+  if (o.get) ro.get = o.get; /* 冒烟/单测可注入失败传输，验证降级链 */
+  if (o.noCookie !== false) {
+    // 2026-12-05：匿名不等于"没有 Cookie"——空 Cookie 会被 B 站风控判成机器人，
+    // 直接返回验证码页/空列表。这里带 buvid3（必要时 buvid4）设备指纹，但不带 SESSDATA。
+    ro.cookie = o.anonCookie || '';
+    ro.noCookie = true;
+  }
+  const res = await client.request('/x/web-interface/index/top/feed/rcmd', q, ro);
   if (!res.ok) return failFrom(res);
   const arr = (res.data && res.data.item) || [];
   const items = [];
