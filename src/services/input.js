@@ -46,28 +46,38 @@ export class InputSession {
   }
 
   _ensureManager() {
-    if (!this.manager) {
-      this.manager = null;
-    const m = globalModule || {};
+    if (this.manager) return this.manager;
+    // 机型差异：X6/X7 的 global 模块导出的是具名类 `Global`，
+    // P5 上 import('global') 只有 `default`（真机探针实测 exports=[default]）。
+    // 两种形态都兜住，避免 "undefined is not a constructor"。
     const cands = [];
-    if (m && typeof m.Global === 'function') cands.push(m.Global);
-    if (m && m.default) {
-      if (typeof m.default === 'function') cands.push(m.default);
-      if (m.default && typeof m.default.Global === 'function') cands.push(m.default.Global);
-    }
-    if (typeof m === 'function') cands.push(m);
-    for (let ci = 0; ci < cands.length && !this.manager; ci++) {
+    try {
+      if (globalModule && typeof globalModule.Global === 'function') cands.push(globalModule.Global);
+    } catch (e) {}
+    try {
+      if (globalModule && typeof globalModule.default === 'function') cands.push(globalModule.default);
+    } catch (e) {}
+    for (let i = 0; i < cands.length; i++) {
       try {
-        const inst = new cands[ci]();
-        if (inst) this.manager = inst;
-      } catch (e) {
-        // 继续试下一个
+        const inst = new cands[i]();
+        if (inst && typeof inst.startTextEdit === 'function') {
+          this.manager = inst;
+          inLog('Global 就绪(ctor#' + i + ')');
+          return this.manager;
+        }
+      } catch (e) {}
+    }
+    // 有的固件把实例直接挂在 default 上
+    try {
+      const d = globalModule && globalModule.default;
+      if (d && typeof d.startTextEdit === 'function') {
+        this.manager = d;
+        inLog('Global 就绪(instance)');
+        return this.manager;
       }
-    }
-    if (!this.manager) throw new Error('global 模块不可用');
-      inLog('Global 就绪');
-    }
-    return this.manager;
+    } catch (e) {}
+    inLog('Global 不可用');
+    return null;
   }
 
   _resolvePending(result) {

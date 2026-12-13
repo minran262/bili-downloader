@@ -42,3 +42,7 @@ __pycache__/
 # 本应用构建产物与本地冒烟脚本
 8001795325325326.*.amr
 _*.cjs
+
+# P5 原生模块：源码在 native/，产物随包分发（libs/ 下其它文件不入库）
+libs/*.so
+!libs/libjsapi_penio.so

@@ -1,5 +1,10 @@
 <template>
   <div class="app">
+    <div v-if="nativeFail" class="nativeFail">
+      <text class="nfTitle">当前固件缺少 fs / penio 模块</text>
+      <text class="nfBody">本应用要靠其中之一读写文件、执行命令（下载合并都依赖它）。</text>
+      <text class="nfBody">请升级固件，或把问题反馈给作者。</text>
+    </div>
     <div v-if="mode !== 'detail'" class="nav">
       <div class="navBtn" :class="mode === 'browse' ? 'navBtnOn' : 'navBtnOff'" @click="goBrowse">
         <image class="navIco" :src="ic.video" :width="N.ico" :height="N.ico"></image>
@@ -418,6 +423,7 @@ import { tailLines, clearLog as clearLogFile, logLine, flush as flushLog } from 
 import { getLibrary } from '../../services/library.js';
 import { readIndex } from '../../services/loli.js';
 import { sh, readText, writeTextAtomic, mkdirp } from '../../services/shell.js';
+import { probeNative } from '../../services/native.js';
 import { input } from '../../services/input.js';
 import { logWarn } from '../../services/storage.js';
 import { normalizeImageUrl } from '../../services/imgurl.js';
@@ -515,6 +521,7 @@ export default {
       dlAllTotal: 0,
       keyword: '',
       toast: '',
+      nativeFail: false,
       logOpen: false,
       logLines: [],
       msg2: '',
@@ -764,6 +771,15 @@ export default {
     boot: async function () {
       if (this.booted) return;
       this.booted = true;      this.loadDlSettings();
+      // 原生能力探底：fs 与 penio 都不可用时给出明确提示（而不是白屏/静默失败）
+      try {
+        const nb = await probeNative();
+        logWarn('BD native=' + nb.kind);
+        if (nb.kind === 'none') {
+          this.nativeFail = true;
+          return;
+        }
+      } catch (e) {}
       this.cleanupOnce();
       await this.loadCfg();
       await this.loadHist();
@@ -1922,6 +1938,11 @@ export default {
       this.finishSplash();
     },
     checkSplash: async function () {
+      // 缺原生模块时不弹首次引导页，直接让兜底说明占满屏幕
+      try {
+        const nb = await probeNative();
+        if (nb.kind === 'none') return;
+      } catch (e) {}
       try {
         const flag = await readText(SPLASH_FILE, 2000);
         if (String(flag || '').trim() === SPLASH_VER) {
@@ -3230,6 +3251,31 @@ export default {
   margin-top: 0.4vh;
 }
 
+/* 原生能力缺失时的兜底页：白屏是最难排查的形态，宁可给一句明确的说明 */
+.nativeFail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #101010;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.nfTitle {
+  font-size: 2.2vw;
+  color: #FF6699;
+  margin-bottom: 1.4vh;
+}
+.nfBody {
+  font-size: 1.5vw;
+  color: #CCCCCC;
+  text-align: center;
+  line-height: 2.4vh;
+}
 .toast {
   position: absolute;
   bottom: 3vh;
